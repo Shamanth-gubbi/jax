@@ -67,12 +67,6 @@ from jax._src.util import (safe_map, safe_zip, partition_list,
 from jax._src.state.types import AbstractRef, RefEffect
 from jax._src.typing import ArrayLike
 
-
-# Built in Python lists don't support weak refs but subclasses of lists do.
-class WeakRefList(list):
-  pass
-
-
 unsafe_map, map = map, safe_map
 zip, unsafe_zip = safe_zip, zip
 
@@ -656,7 +650,7 @@ def _move_mutable_consts(
 def _discharge_internal_refs(jaxpr: core.ClosedJaxpr) -> core.ClosedJaxpr:
   from jax._src.state.discharge import discharge_state  # pytype: disable=import-error
   jaxpr_, consts = discharge_state(jaxpr.jaxpr, jaxpr.consts)
-  jaxpr_._debug_info = jaxpr.jaxpr._debug_info
+  jaxpr_._debug_info = jaxpr.jaxpr._debug_info  # pyrefly: ignore[missing-attribute]
   return core.ClosedJaxpr(jaxpr_, consts)
 
 
@@ -1780,7 +1774,7 @@ class UnloadedMeshExecutable:
 
     mesh = None
     if auto_spmd_lowering:
-      for i in it.chain(in_shardings, out_shardings):  # pyrefly: ignore[bad-argument-type]
+      for i in it.chain(in_shardings, out_shardings):
         if isinstance(i, AUTO):
           mesh = i.mesh
           break

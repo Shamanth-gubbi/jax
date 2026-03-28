@@ -595,28 +595,41 @@ class PallasCallRemoteDMATest(TestCase):
       self.monkey_patched_api_was_used = True
       return  # Only 2 processes needed.
 
-    def kernel(y_ref, sem):
+    def kernel(y_ref, sem_out_ref, sem):
       plgpu.semaphore_signal_multicast(sem.at[0], collective_axes='x')
       # Wait for the multicast signal (each device gets signaled by all devices)
       pl.semaphore_wait(sem.at[0], 2)  # Wait for signals from both devices
       y_ref[...] = jnp.ones_like(y_ref)
+      sem_out_ref[0] = pl.semaphore_read(sem.at[0])
+      sem_out_ref[1] = pl.semaphore_read(sem.at[1])
 
     kernel_call = self.pallas_call(
         kernel,
-        out_specs=pl.BlockSpec(memory_space=plgpu.GMEM),
-        out_shape=jax.ShapeDtypeStruct((8, 128), jnp.float32),
+        out_specs=[pl.BlockSpec(memory_space=plgpu.GMEM)] * 2,
+        out_shape=(
+            jax.ShapeDtypeStruct((8, 128), jnp.float32),
+            jax.ShapeDtypeStruct((2,), jnp.int32),
+        ),
         scratch_shapes=[plgpu.SemaphoreType.REGULAR((2,))],
         compiler_params=plgpu.CompilerParams(),
     )
 
     devices = jax.devices()[:2]
     mesh = jax.sharding.Mesh(devices, ['x'])
-    y = jax.jit(
+    y, sem_out = jax.jit(
         jax.shard_map(
             kernel_call, mesh=mesh, in_specs=(), out_specs=P(None), check_vma=False,
         )
     )()
     np.testing.assert_allclose(y, jnp.ones_like(y))
+
+    try:
+      np.testing.assert_allclose(sem_out, jnp.zeros_like(sem_out))
+    except Exception:
+      # On some CUDA versions there is a compiler bug where the predicate
+      # on the multimem reduction is not respected.
+      if cuda_versions.cuda_runtime_get_version() not in [12080, 12090, 13000]:
+        raise
 
   def test_permuted_mesh(self):
     def kernel(y_ref, sem):
@@ -742,6 +755,35 @@ class PallasCallMultimemTest(TestCase):
     y = multihost_utils.process_allgather(y, tiled=True)
     ref = lax.broadcasted_iota(jnp.int32, (128, 128), 1)
     np.testing.assert_array_equal(y, np.concat([ref, ref], axis=0))
+
+  def test_multimem_store_scalar(self):
+    self.skip_if_wg_semantics()  # multimem_store
+    if jax.process_index() > 2:
+      return  # Only 2 processes needed.
+
+    def kernel(y_ref, sem):
+      @pl.when(lax.axis_index('x') == 0)
+      def _store():
+        plgpu.multimem_store(1, y_ref.at[0], 'x')
+      other_dev_id = 1 - lax.axis_index('x')
+      pl.semaphore_signal(sem, 1, device_id=other_dev_id)
+      pl.semaphore_wait(sem)
+
+    kernel_call = self.kernel(
+        kernel,
+        out_shape=jax.ShapeDtypeStruct((1,), jnp.int32),
+        scratch_shapes=[plgpu.SemaphoreType.REGULAR],
+        compiler_params=plgpu.CompilerParams(),
+    )
+    mesh = jax.sharding.Mesh(jax.devices(), ['x'])
+    y = jax.jit(
+        jax.shard_map(
+            kernel_call, mesh=mesh, in_specs=(), out_specs=P('x'), check_vma=False,
+        )
+    )()
+    y = multihost_utils.process_allgather(y, tiled=True)
+    ref = jnp.array((1,), jnp.int32)
+    np.testing.assert_array_equal(y, np.concat([ref, ref], axis=0), strict=True)
 
   def test_multimem_store_tma(self):
     # TODO(bchetioui): support for multimem store.

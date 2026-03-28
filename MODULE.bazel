@@ -29,9 +29,9 @@ archive_override(
 bazel_dep(name = "xla")
 archive_override(
     module_name = "xla",
-    integrity = "sha256-C5+DsZJWpSMSeQZR278wU7tpxihkszbCdhOXRhEnzOo=",
-    strip_prefix = "xla-0048ba8a2096c749a017c9d92f4d99c0bda681b7",
-    urls = ["https://github.com/openxla/xla/archive/0048ba8a2096c749a017c9d92f4d99c0bda681b7.tar.gz"],
+    integrity = "sha256-U0f3qfhQ6C+H0ywOqZskXR0ro/bXG6XLJpuGJcsqpmU=",
+    strip_prefix = "xla-dd42b1de151120245edaf199313d66a48fe20e7a",
+    urls = ["https://github.com/openxla/xla/archive/dd42b1de151120245edaf199313d66a48fe20e7a.tar.gz"],
 )
 
 # TODO: upstream, otherwise we have to duplicate the patches in jax

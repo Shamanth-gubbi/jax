@@ -21,6 +21,8 @@ When releasing, please add the new-release-boilerplate to docs/pallas/CHANGELOG.
     PyTorch's bicubic resize ({jax-issue}`#15768`).
 
 * Breaking changes:
+  * JAX CPU devices now report their names as `cpu:0`, `cpu:1`, etc. instead of
+    `TFRT_CPU_0`, `TFRT_CPU_1`.
   * The config state `jax_pmap_shmap_merge` has been removed. `jax.pmap`
     will now always use the new implementation that wraps
     `jax.jit(jax.shard_map)`. Please see
@@ -39,9 +41,13 @@ When releasing, please add the new-release-boilerplate to docs/pallas/CHANGELOG.
 * Changes:
   * The minimum supported SciPy version is now 1.14.
   * `vma` parameter of `jax.ShapeDtypeStruct` has been replaced with
-    `manual_type: jax.sharding.ManualAxisType`. The `.vma` property has been
-    replaced with `.manual_type.varying`.
+    `manual_axis_type: jax.sharding.ManualAxisType`. The `.vma` property has
+    been replaced with `.manual_axis_type.varying`.
   * Removed experimental {func}`jax.experimental.custom_dce.custom_dce`
+  * {func}`jax.scipy.linalg.cho_solve`, {func}`jax.scipy.linalg.lu_solve`, and
+    {func}`jax.scipy.linalg.solve_triangular` now show a deprecation warning for
+    batched 1D solves with `b.ndim > 1`. In the future these will be treated as
+    batched 2D solves.
 
 ## JAX 0.9.2 (March 18, 2026)
 

@@ -16,11 +16,11 @@ from __future__ import annotations
 
 from collections import defaultdict
 from collections.abc import Callable, Sequence, Iterable
+import contextlib
 from dataclasses import dataclass, replace
 from functools import partial
 import inspect
 import itertools as it
-import logging
 import weakref
 from typing import NamedTuple, Any, Union
 import warnings
@@ -88,8 +88,6 @@ PjitSharding = Union[GSPMDSharding, UnspecifiedValue, AUTO]
 PjitShardingMinusUnspecified = Union[GSPMDSharding, AUTO]
 MeshSharding = Union[NamedSharding, UnspecifiedValue, AUTO]
 MeshShardingMinusUnspecified = Union[NamedSharding, AUTO]
-
-logger = logging.getLogger(__name__)
 
 
 class PjitInfo(NamedTuple):
@@ -514,9 +512,12 @@ def _trace_for_jit(
 
   qdd_token = _qdd_cache_index(fun, in_type.vals)  # represents qdd state context
 
-  with dispatch.log_elapsed_time(
-      "Finished tracing + transforming {fun_name} for pjit in {elapsed_time:.9f} sec",
-      fun_name(fun), event=dispatch.JAXPR_TRACE_EVENT):
+  elapsed_time_ctx = (
+      dispatch.log_elapsed_time(
+          "Finished tracing {fun_name} for jit in {elapsed_time:.9f} sec",
+          fun_name(fun), event=dispatch.JAXPR_TRACE_EVENT)
+      if core.trace_state_clean() else contextlib.nullcontext())
+  with elapsed_time_ctx:
     if ji.use_resource_env:  # pjit
       with (_internal_use_concrete_mesh(ctx_mesh),
             mesh_lib.use_abstract_mesh(ctx_mesh.abstract_mesh)):
@@ -721,7 +722,7 @@ def _create_sharding_with_device_backend(device, backend):
         xb.get_backend(backend).local_devices()[0])
   else:
     raise AssertionError('Unreachable!')
-  out._device_backend = True  # pyrefly: ignore[missing-attribute]
+  out._device_backend = True
   return out
 
 
